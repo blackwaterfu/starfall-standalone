@@ -586,9 +586,6 @@ end
 
 function Badges.bind(replies, profile, write, json, shared)
   local rules = shared.badgeRules or Badges.localRules
-  write("UseItemReq", function(draft, request, session, allocate, now)
-    return Badges.useItem(draft, request, shared, allocate, now, json)
-  end)
   replies.GetAllBadgesReq = function()
     return {badges=Badges.list(profile), syncKey=shared.badgeSyncKey or 1}
   end

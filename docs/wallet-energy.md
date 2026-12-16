@@ -1,5 +1,17 @@
 # 钱包、时钟与理性
 
+## 莫妮卡的支援
+
+[#68](https://github.com/luckyking232/starfall-standalone/issues/68) 在主页活动接入原版「莫妮卡的支援」。按北京时间 07:00、12:00、18:00、21:00 各开放一份 60 理性。开放后到次日 05:00 前都能领取，每份每档每天限领一次。午夜沿用上一游戏日。05:00 到 07:00 没有可领取的餐点。
+
+原版显示用的时区偏移改为共享时钟的 UTC+8，Unix 时间戳和设备时区保持原值。按 `BaseActivityVitGet` 的时段、奖励和 `BaseFixed[70010003]` 的 1,650 存储上限结算。一个时段可单领，日程使用的 0 号请求合并发放当前可领的全部餐点。批量奖励若会超过上限，则整批保留，消耗理性后可再领。单机不提供跨日付费补领，原版餐点界面没有这个操作。
+
+当前档的 `supply` 保存日键和已经领取的编号。旧档没有这个字段时按未领读取。窗口和日程共用 13001 查询及 13002 领取，先同步余额再显示奖励。重复点击、重发、时钟回拨和无效请求不会多发。原客户端复用请求表，单机在排队前保留每次点击的编号和补领标记。
+
+执行 `python -m pytest -q tests/test_daily_supply.py` 可验证原服务与共享日历。无资源环境只运行 `tests/test_daily_supply.py::test_supply_capacity_and_slot_isolation`，检查跨档隔离和刚好入账、差一点超过上限时的结果。
+
+2026-12-16 在断网 MuMu 的隔离档实测。02:15 主页显示可领 240，首份使理性从 500 增至 560，主页剩余量为 180。重复点击提示奖励已领取，修订号不变。强停重进后第一份仍为已领，继续领取另外三份后理性为 740，补给红点和主页提示消失。批领请求、凌晨 05:00 边界及回拨由宿主验证，设备未改时间。开发 APK 通过 16 KiB 对齐和 v1、v2、v3 验签，设备与构建机 SHA-256 都是 `f46ff829f89f7c74555b9ae7a4fe858a8f5ddd339a55b43b708423ea8a1fd936`。
+
 跟进 [#27](https://github.com/luckyking232/starfall-standalone/issues/27) 和 [PR #32](https://github.com/luckyking232/starfall-standalone/pull/32)。本次覆盖 T03 的堆叠物扣发、T04 的周期计算与 T22 的理性恢复、使用道具和购买。进入原版主页，点右侧理性旁的加号即可查看当前余额、恢复时间和当日剩余购买次数。
 
 ## 新档和旧档
@@ -13,7 +25,7 @@
 | 资源 | 理性 80、精力 80、事件 5 |
 | 竞技场物品 | 4 张地图和 8 个建筑各 1，分别对应 21120101–21120104 和 21140001–21140008 |
 
-账号沿用本项目的 3 级导航起点，按 `BasePlayerLevelUp[3].max_energy` 显示 80/90。首次进入该档后开始计时。新档没有理性药品，也没有额外完成关卡、发放通关奖励或开启竞技场。
+账号从 1 级开始，按 `BasePlayerLevelUp[1].max_energy` 显示 80/80。首次进入该档后开始计时。新档没有理性药品，也没有额外完成关卡、发放通关奖励或开启竞技场。
 
 已有存档只使用自己持有的成员和物品。旧版分配器只记录卡牌 UID，遇到更大的物品 UID 时，先验证账本和原卡牌上界，再在内存中保留物品编号。成功提交前不会重写原件。旧档余额为零时按零开始自然恢复。已有理性超过等级上限时保留现值。
 
@@ -50,6 +62,16 @@ return {rewards=rewards}
 
 库存的 `ItemInfo.count` 为有符号 64 位，弹窗的 `ItemTuple.count` 为有符号 32 位。需要回包时，若单行合计超过 2,147,483,647，汇总返回 `nil, "ITEM_OVERFLOW"`。调用者在同一事务内返回该错误，整笔扣发和领奖标记一并回滚。仅写库存的操作沿用原有范围。
 
+## 源晶兑换欧泊
+
+固定 D415 的 `BaseItem[21000002].effect_value` 为 `1:21000001:120`，每颗源晶换 120 欧泊。主页货币入口、理性购买时的欧泊不足提示都打开 `MainOpalExchangeWindow`，可手动选数量。凭证买等级时若缺欧泊，`OpalExchangeWindow` 会把差额除以 120 并向上取整，显示需要兑换的源晶数量。取消不扣款，源晶不够时原界面转到补充源晶窗口。
+
+两个窗口都走 `BagService.UseItemReq`。本地按当前档的 `itemUid` 查找实际物品，只有源晶能走这条兑换路径。相同入口还会将[确定内容的礼包](packages.md)按配置转到对应处理逻辑。兑换数量必须为正整数，指定堆叠要足够且未过期。扣源晶、加欧泊和兑换回执同时提交。背包余额或回包数量溢出时整笔拒绝，同一消息重送只返回原结果。
+
+凭证续购沿用原版的两次请求。先同步两种货币并返回 `UseItemRsp.items`，兑换弹窗关闭后，买等级窗口再次显示时发送 `BattlePassBuyLevelReq`。第二步会重新检查当期、等级和欧泊余额。两步之间若退出，已换得的欧泊仍在原档。
+
+宿主回归从 12 级、392 源晶和 5,700 欧泊开始。升到 50 级需要 11,400 欧泊，兑换 48 源晶得到 5,760 欧泊。兑换后为 344 源晶和 11,460 欧泊，购完等级剩 344 源晶和 60 欧泊。
+
 ## 计时与扣费
 
 | 入口 | 配置与结果 |
@@ -60,7 +82,7 @@ return {rewards=rewards}
 | 购买 1303 | `BaseBuyTime` 类型 1 的八档 `cost[1]` 依次为 60、80、100、120、140、160、180、200 欧泊。每次 `reward[1]` 为 100 理性。`cntResources[1]` 返回当日累计购买次数 |
 | 存储上限 | `BaseFixed[70010003]` 为 1,650。恰好达到允许，补充后超过时整笔拒绝，保留欧泊或药品 |
 
-[Clock](../runtime/StandaloneClock.lua) 使用可替换的秒级时间源。理性购买按本机时间戳和固定 UTC+8 每日 05:00 分期，与当前登录刷新边界一致。已记录的购买日只向前推进，反拨不会再获一次重置。前后台跨期、冷启和较长离线间隔均在下一次结算时按当前时间计算。活动选期、其他系统的日界、战斗与扫荡扣返、时段补给和商店各自另验。
+[Clock](../runtime/StandaloneClock.lua) 使用可替换的秒级时间源。理性购买按本机时间戳和固定 UTC+8 每日 05:00 分期，与当前登录刷新边界一致。已记录的购买日只向前推进，反拨不会再获一次重置。前后台跨期、冷启和较长离线间隔均在下一次结算时按当前时间计算。原版界面日期按相同时区显示。战斗与扫荡扣返、其他活动的日界仍需各自验证。
 
 ### 同一次请求如何跨过 05:00
 
@@ -78,7 +100,8 @@ return {rewards=rewards}
 python -m tools.prepare_resources
 python -m pytest -q tests/test_packed_runtime.py tests/test_packed_store.py
 python -m pytest -q tests/test_packed_store.py -k wallet_batch
-python -m pytest -q tests/test_runtime.py -k "energy_and_wallet or calendar"
+python -m pytest -q tests/test_runtime.py -k "energy_and_wallet or calendar or packed_market"
+python -m pytest -q tests/test_passport.py tests/test_badges.py
 ```
 
 宿主用原版 EnergyService、ActorService、MsgWaiter、协议和配置表，检查余额不足、重复需求、同序号重送、整笔扣除、零余额删除、全量同步、改名、切档、重启、跨日和反拨。物品 UID 超过旧账本、卡牌计数损坏、过期、溢出、耗尽和八档价格另有独立断言。

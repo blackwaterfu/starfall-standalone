@@ -48,8 +48,11 @@ def compose(runtime: Path, seed: Path) -> bytes:
                 "StandaloneClock", "StandaloneBootstrap",
                 "StandaloneSlots", "StandaloneSaveMenu", "StandaloneSaveView", "StandaloneMembers", "StandaloneTeams",
                 "StandaloneGrowth", "StandaloneBadges", "StandaloneStory", "StandaloneGuild",
-                "StandaloneGuildBattle", "StandaloneSeals", "StandaloneSealSynthesis",
-                "StandaloneMail", "StandaloneNotices")}
+                "StandaloneGuildBattle", "StandaloneMainline", "StandaloneDungeons", "StandaloneTutorial", "StandaloneTowers", "StandaloneCarnival", "StandaloneEncounters", "StandaloneSocial", "StandaloneOptions", "StandaloneSeals", "StandaloneSealSynthesis",
+                "StandaloneMail", "StandaloneNotices", "StandaloneRewards", "StandaloneShop",
+                "StandalonePassport", "StandalonePurchase", "StandaloneMarketView",
+                "StandaloneGachaCatalog", "StandaloneGacha", "StandaloneDailySupply", "StandaloneInitialSign",
+                "StandalonePlayer", "StandalonePackages", "StandaloneDailyTasks")}
     def module(name: str) -> str:
         return "(function()\n" + sources[name] + "\nend)()"
     source = '''local root = CS.UnityEngine.Application.persistentDataPath
@@ -76,6 +79,11 @@ local ok, failure = xpcall(function()
     source += "  local Items = " + module("StandaloneItems") + "\n"
     source += "  local Wallet = " + module("StandaloneWallet") + "\n"
     source += "  local Energy = " + module("StandaloneEnergy") + "\n"
+    source += "  local Supply = " + module("StandaloneDailySupply") + "\n"
+    source += "  local InitialSign = " + module("StandaloneInitialSign") + "\n"
+    source += "  local Player = " + module("StandalonePlayer") + "\n"
+    source += "  local Packages = " + module("StandalonePackages") + "\n"
+    source += "  local Daily = " + module("StandaloneDailyTasks") + "\n"
     source += "  local Clock = " + module("StandaloneClock") + "\n"
     source += "  local Bootstrap = " + module("StandaloneBootstrap") + "\n"
     source += "  local Slots = " + module("StandaloneSlots") + "\n"
@@ -85,11 +93,26 @@ local ok, failure = xpcall(function()
     source += "  local Teams = " + module("StandaloneTeams") + "\n"
     source += "  local Mail = " + module("StandaloneMail") + "\n"
     source += "  local Notices = " + module("StandaloneNotices") + "\n"
+    source += "  local Rewards = " + module("StandaloneRewards") + "\n"
+    source += "  local Shop = " + module("StandaloneShop") + "\n"
+    source += "  local Passport = " + module("StandalonePassport") + "\n"
+    source += "  local Purchase = " + module("StandalonePurchase") + "\n"
+    source += "  local MarketView = " + module("StandaloneMarketView") + "\n"
     source += "  local Growth = " + module("StandaloneGrowth") + "\n"
+    source += "  local GachaCatalog = " + module("StandaloneGachaCatalog") + "\n"
+    source += "  local Gacha = " + module("StandaloneGacha") + "\n"
     source += "  local Badges = " + module("StandaloneBadges") + "\n"
     source += "  local Story = " + module("StandaloneStory") + "\n"
     source += "  local Guild = " + module("StandaloneGuild") + "\n"
     source += "  local GuildBattle = " + module("StandaloneGuildBattle") + "\n"
+    source += "  local Mainline = " + module("StandaloneMainline") + "\n"
+    source += "  local Dungeons = " + module("StandaloneDungeons") + "\n"
+    source += "  local Tutorial = " + module("StandaloneTutorial") + "\n"
+    source += "  local Towers = " + module("StandaloneTowers") + "\n"
+    source += "  local Carnival = " + module("StandaloneCarnival") + "\n"
+    source += "  local Encounters = " + module("StandaloneEncounters") + "\n"
+    source += "  local Options = " + module("StandaloneOptions") + "\n"
+    source += "  local Social = " + module("StandaloneSocial") + "\n"
     source += "  local Seals = " + module("StandaloneSeals") + "\n"
     source += "  local Synthesis = " + module("StandaloneSealSynthesis") + "\n"
     source += '''  local function validate(profile)
@@ -98,23 +121,36 @@ local ok, failure = xpcall(function()
       and Growth.valid(profile, json) and Badges.valid(profile, json)
       and Story.valid(profile, json) and Guild.valid(profile, json)
       and GuildBattle.valid(profile, json) and Seals.valid(profile, json)
-      and Mail.valid(profile, json)
+      and Mail.valid(profile, json) and Rewards.valid(profile, json)
+      and Shop.valid(profile, json) and Passport.valid(profile, json) and Purchase.valid(profile, json)
+      and Gacha.valid(profile, json, GachaCatalog)
+      and Daily.valid(profile, json) and Dungeons.valid(profile, json)
+      and Tutorial.valid(profile, json) and Towers.valid(profile, json) and Social.valid(profile, json)
+      and Carnival.valid(profile, json) and Encounters.valid(profile, json) and Options.valid(profile, json)
+      and Supply.valid(profile, json) and InitialSign.valid(profile, json) and Player.valid(profile, json)
   end
   local function factory(id)
-    return Store.new(root, json, seed, mkdir, validate, Bootstrap.migrateLegacy, id)
+    return Store.new(root, json, seed, mkdir, validate, Bootstrap.migrateLegacy, id, Tutorial.create)
   end
   local slots = Slots.new(factory)
   local clock = Clock.new()
   -- T04: one calendar shared by every system: the instance answers "what time
   -- is it" and the module turns that single reading into the period keys.
   local shared = {items=Items, wallet=Wallet, energy=Energy, clock=clock, clockModule=Clock,
-    mail=Mail, notices=Notices,
+    mail=Mail, notices=Notices, json=json, clearHomeStage=View.clearHomeStage,
+    rewards=Rewards, shop=Shop, passport=Passport, purchase=Purchase, marketView=MarketView, trace=trace,
+    gachaCatalog=GachaCatalog, supply=Supply, initialSign=InitialSign, stagePassed=Bootstrap.stagePassed,
+    refreshActivity=Supply.refreshHome, player=Player, dailyTasks=Daily, battle=GuildBattle, mainline=Mainline,
+    dungeons=Dungeons, tutorial=Tutorial, towers=Towers, social=Social,
+    options=Options, carnival=Carnival, encounters=Encounters,
     growth=Growth, members=Members, teams=Teams, badges=Badges, badgeRules=Badges.localRules,
     story=Story, guild=Guild, seals=Seals, sealSynthesis=Synthesis, sealRules=Synthesis.localRules,
     limits={[Energy.ENERGY_ITEM]=Energy.overflow}}
   shared.card = function(profile, id) return Growth.card(profile, id, shared) end
   Bootstrap.install(factory(1), trace, Menu.new(slots, View, trace), json,
-    {Members, Teams, Wallet, Energy, Growth, Badges, Story, Guild, GuildBattle, Seals, Mail}, shared)
+    {Members, Teams, Wallet, Energy, Growth, Badges, Story, Guild, Mainline, Dungeons, GuildBattle, Seals, Mail,
+      Rewards, Shop, Passport, Purchase, Gacha, Supply, InitialSign, Player, Packages, Daily, Tutorial, Towers,
+      Carnival, Encounters, Social, Options}, shared)
 end, debug.traceback)
 if not ok then
   trace("entry-error " .. tostring(failure))

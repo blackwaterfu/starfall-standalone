@@ -163,8 +163,20 @@ def test_real_ledger_distinguishes_scope_and_historical_artefacts():
     records = {item["id"]: item for item in data["evidence"]}
     assert features["RUN-02"]["device"]["outcome"] == "verified"
     assert features["RUN-06"]["device"]["records"] == ["members-device"]
-    for identity in ("GAME-01", "GAME-02"):
-        assert features[identity]["implementation"] == "planned"
+    assert features["RUN-07"]["host"]["records"] == ["wallet-host", "supply-host"]
+    assert features["RUN-07"]["device"]["records"] == ["wallet-device", "supply-device"]
+    opening = features["GAME-01"]
+    assert opening["implementation"] == "available"
+    assert opening["host"]["records"] == ["journey-host", "opening-host"]
+    assert opening["device"]["records"] == ["journey-device", "opening-device"]
+    materials = features["GAME-15"]
+    assert materials["implementation"] == "available"
+    assert materials["host"]["records"] == ["materials-host"]
+    assert materials["device"]["records"] == ["materials-device"]
+    assert "25 章" in opening["title"] and "287 关" in opening["boundary"]
+    assert features["GAME-02"]["implementation"] == "available"
+    assert features["GAME-02"]["host"]["records"] == ["recruitment-host", "passport-draws-host"]
+    assert features["GAME-02"]["device"]["records"] == ["recruitment-device", "passport-draws-device"]
     for identity in ("GAME-03", "GAME-05", "GAME-06", "GAME-07"):
         assert features[identity]["implementation"] == "available"
         assert features[identity]["host"]["records"] == ["systems-host"]
@@ -175,6 +187,51 @@ def test_real_ledger_distinguishes_scope_and_historical_artefacts():
     assert features["GAME-09"]["implementation"] == "available"
     assert features["GAME-09"]["host"]["records"] == ["mail-host"]
     assert features["GAME-09"]["device"]["records"] == ["mail-device"]
+    assert features["GAME-10"]["implementation"] == "available"
+    assert features["GAME-10"]["host"]["records"] == ["market-host", "passport-draws-host"]
+    assert features["GAME-10"]["device"]["records"] == ["market-device", "passport-draws-device"]
+    assert features["GAME-11"]["implementation"] == "available"
+    assert features["GAME-11"]["host"]["records"] == ["initial-sign-host"]
+    assert features["GAME-11"]["device"]["records"] == ["initial-sign-device"]
+    assert features["GAME-12"]["implementation"] == "available"
+    assert features["GAME-12"]["host"]["records"] == ["player-host"]
+    assert features["GAME-12"]["device"]["records"] == ["player-device"]
+    assert features["GAME-13"]["implementation"] == "available"
+    assert features["GAME-13"]["host"]["records"] == ["packages-host"]
+    assert features["GAME-13"]["device"]["records"] == ["packages-device"]
+    assert features["GAME-14"]["implementation"] == "available"
+    assert features["GAME-14"]["host"]["records"] == ["training-host"]
+    assert features["GAME-14"]["device"]["records"] == ["training-device"]
+    new_features = {
+        "GAME-16": ("无底裂隙", "towers-host"),
+        "GAME-17": ("限时挑战", "towers-host"),
+        "GAME-18": ("公会委托", "carnival-host"),
+        "GAME-19": ("幻象禁地", "encounters-host"),
+        "GAME-20": ("噩梦投影", "encounters-host"),
+        "GAME-21": ("荣耀之地", "encounters-host"),
+        "GAME-22": ("好友", "social-host"),
+        "GAME-23": ("随机", "random-packages-host"),
+        "GAME-24": ("设置", "options-host"),
+        "GAME-25": ("序章", "onboarding-host"),
+    }
+    for identity, (title, record) in new_features.items():
+        feature = features[identity]
+        assert title in feature["title"]
+        assert feature["host"]["outcome"] == "verified"
+        assert record in feature["host"]["records"]
+        assert records[record]["kind"] == "host" and records[record]["result"] == "verified"
+        assert feature["implementation"] == "available"
+        assert feature["device"]["outcome"] == "verified"
+        assert feature["device"]["records"]
+        for device_id in feature["device"]["records"]:
+            assert records[device_id]["kind"] == "device"
+            assert records[device_id]["result"] == "verified"
+    assert "单机改派" in features["GAME-18"]["boundary"]
+    assert "受控" in records["encounters-host"]["summary"]
+    assert "暂不消耗" not in features["GAME-13"]["boundary"]
+    assert "未恢复强制" not in data["milestone"]["boundary"]
+    for word in ("随机礼包", "物品出售", "嘉年华"):
+        assert word not in features["GAME-04"]["summary"]
     assert records["mumu-navigation"]["result"] == "verified"
     assert records["mumu-early"]["result"] == "withdrawn"
     assert records["migration-build"]["kind"] == "build"

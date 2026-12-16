@@ -15,15 +15,28 @@ from .host_lua import translate as _host_lua
 LUA_CONSUMERS = """
 ActorData ActorMgr ActorService AdventureData AdventureService CardData CardMgr CardService
 Class CurrencyReturnWindow DailySupplyData DailySupplyService EnergyService
+DailySupplyMgr InitialEnergyWindow TimeUtil
+CarnivalData InitialSignWindow InitialSignAutoWindow
+DailyTaskService DailyTaskData DailyTaskWindow RedDot_Task CarnivalService LevelUpWindow
 EnterClampUtil ErrorCode GlobalConst Handler LoginData LoginMgr LoginService LoginWindow MsgWaiter
 MusicPlaybackData MusicPlaybackService Net TeamData TeamService FormationData FormationService BattleService
 PlotPlayData PlotPlayService Proto Protoc SealService SignData SignService StoryMgr StoryService TableData
 BadgeService BadgeData BagService GuildData GuildService GuildWarData GuildWarService
-BattleData BattleScene
+BagData BagWindow ItemTipsWindow FriendData FriendService ChatData ChatService RedDot_Friend RedDot_Chat RanklistData
+SettingUtil PlayerPrefsUtil
+BattleData BattleScene BattleMgr FormationMgr AdventureMgr PlotDungeonWindow PlotPlayMgr SweepService SweepData
 SealData SealMgr SealWindow RedDot_Seal SealSynthesisWindow SealSynthesisItemTipsWindow GetItemTips
 RedDot_Story MusicPlaybackMgr SoundUtil
 LoadModule NoticeScriptList NoticeService NoticeData NoticeWindow RedDot_Notice StringUtil HomeWindow FunctionQueueUtil
 MailData MailService MailMgr MailWindow RedDot_Mail CodeWindow PlayerWindow Util
+RenameWindow ChoiceWindow ChoiceHeadWindow BirthdaySettingWindow
+ShopService ShopData ShopWindow ShopMgr ShopTokensTipsWindow ShopClothesDetailsWindow ShopGiftTipsWindow
+ShopScriptList RedDot_Shop MonthGetWindow PassportData PassportMgr PassportService PassportWindow
+PassportBuyWindow PassportBuyLevelWindow RedDot_Passport PassportScriptList PassportLevelUpTipsWindow
+WatchWindow HomeData CardLevelUpWindow StoryWindow MainOpalExchangeWindow OpalExchangeWindow
+UIUtil GetItemTipsWindow LotteryPaintingShowWindow ClothesGetShowWindow
+LotteryData LotteryService LotteryMgr LotteryWindow LotteryOptionalWindow LotteryStartChoiceWindow
+LotteryRecordWindow LotteryProbabilityWindow RedDot_Gacha
 """.split()
 LUA_CONFIG_BUNDLE = "Bundles/904ee34c766c4bfeb496b9ebe55a1571.bundle"
 LUA_CONFIG_SHA256 = "5a0d472218c939ad3aae2b5698112a11ae0e614ec63ce00629a3db98db001aad"
@@ -31,12 +44,24 @@ LUA_TABLES = """
 BaseAttribute BaseCard BaseCardGradeUp BaseCardLevelUp BaseCardLevelUpCost BaseCardQualityUp
 BaseFashion BaseFeature BaseSkillLevelUp BaseFixed BaseMap BasePlayerLevelUp BaseStage BaseItem BaseBuyTime
 BaseSkill BaseCardSound BaseCardHandBook BaseCardHandBookGrow BaseStory BaseStoryChapter BaseStoryCg
-BaseStoryMonster BaseSound BaseSoundChapter BaseSoundPath BasePlotPart BasePlotSection BasePlotReward
+BaseStoryMonster BaseSound BaseSoundChapter BaseSoundPath BasePlotPart BasePlotSection BasePlotReward BasePlotDialog
 BaseBadge BaseBadgeAttribute BaseBadgeLevelUp BaseBadgeSuit BaseBadgeSuitGroup
 BaseSeal BaseSealBigLevelUp BaseSealBigQualityUp BaseSealBigAddUp BaseSealJob
 BaseGuildLevelUp BaseGuildHeadIcon BaseGuildPolicy BaseActivitySignIn BaseGuildWar BaseChapter BaseTask
-BaseMonsterGroup BaseBuilding BaseMonster BaseMonsterPart4000 BaseMonsterPart11005
-""".split()
+BaseTaskCommon BaseTaskPool BaseTaskTarget
+BaseMonsterGroup BaseBuilding BaseMonster BaseMonsterPart1505 BaseMonsterPart4000 BaseMonsterPart11005 BaseBurst
+BaseDailyDungeon BaseMonsterPart4050
+BaseArenaLevel BaseArenaMap BaseArenaRankReward BaseRaidBossReward
+BaseWorldBoss BaseWorldBossPhase BaseWorldBossSpawn BaseWorldBossReward
+BaseMonsterPart4060 BaseMonsterPart4061 BaseMonsterPart4062 BaseMonsterPart4063 BaseMonsterPart4064 BaseMonsterPart4070
+BaseEmoji BaseEmojiGroup
+BaseShop BaseShopGrid BaseShopPool BasePayProduct BaseGift BaseGiftPage BaseGiftReward
+BaseActivityAgreement BaseActivityAgreementReward BaseActivityPayWeek
+BaseBattlePass BaseBattlePassport BaseBattlePassLevel BaseBattlePassReward
+BaseActivity BaseGacha BaseGachaMode BaseGachaBottomPool BaseGachaBottomUp
+BaseActivityVitGet
+BaseActivityCheckIn BaseActivityCarnival BaseActivityCarnivalTarget BaseGuideProcess BaseGuideStep BaseGuideCaption
+""".split() + [f"BaseMonsterPart{part}" for part in (*range(505, 626, 5), *range(1005, 1201, 5))]
 SHA256 = re.compile(r"[0-9a-f]{64}")
 PART_NAME = re.compile(r"part-[0-9]{5,}\.bin")
 
