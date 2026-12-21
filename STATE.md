@@ -1,5 +1,10 @@
 # 星落单 APK 施工状态
 
+## 2026-12-21 · 日服联动与存档兼容
+
+- [日服功能](docs/jp-merge.md)接入 Jp1、两期常开联动池和中文词表。资源仓 [#5](https://github.com/luckyking232/starfall-standalone-assets/pull/5) 已晋级，主仓固定同树提交 `6aace374`。快照标识沿用 D415，目录为 D416。
+- [#136](https://github.com/luckyking232/starfall-standalone/issues/136) 涉及的旧典藏抽数、保底和历史保留在原组。日服凭证独立校验、归档与过期控制和国服活动、常规凭证选期共存。验收范围见 [#132](https://github.com/luckyking232/starfall-standalone/pull/132)。
+
 ## 2026-12-21 · 选档页授权导入测试包
 
 - [存档导入](docs/save-import.md)可在选档和游戏内存档管理发起。导入构建保留联网权限，提供官服、TapTap、B 服入口，B 服依赖本地客户端配置。默认构建仍无联网权限。

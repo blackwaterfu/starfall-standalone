@@ -79,7 +79,7 @@ local function count(v, product)
     if not pass or not pass.isActive(product.passport_id, v.p, v.now) then return 0 end
     -- Manual and automatic runs of the same product can overlap in calendar
     -- time. Older saves only had the fixed rotation and stored the sale time.
-    local start = pass.period(v.p, v.now)
+    local start = pass.periodFor(v.p, v.now, product.passport_id)
     if r.passStart ~= nil then
       if r.passStart ~= start then return 0 end
     elseif r.stamp < start then return 0 end
@@ -224,9 +224,9 @@ function Purchase.buy(draft, id, shared, allocate, now)
   s.amount = s.amount + row.price
   s.first = s.first or v.now
   local record = {count=row.type == 2 and 1 or bought + 1, stamp=v.now}
-  if isPass(row.type) then record.passStart = draft.passport.start end
+  if isPass(row.type) then record.passStart = shared.passport.periodFor(draft, v.now, row.passport_id) end
   s.products[tostring(id)] = record
-  if row.type == 8 and #grants == 0 then
+  if (row.type == 8 or isPass(row.type)) and #grants == 0 then
     draft.purchase = s
     return {reward={}, stamp=v.now}
   end
@@ -433,9 +433,12 @@ local function recommendations(v)
     for _, product in pairs(TableData.GetTable("BasePayProduct")) do
       if product.type == 4 and available(v, product) then
         local pass = config("BaseBattlePassport", product.passport_id)
-        local _, finish = v.shared.passport.period(v.p, v.now)
-        add(pass.id, "深渊凭证", "Passport", pass.fashion_pic, "6:"..product.id, finish)
-        break
+        -- Only regular phases have home artwork and the home passport window.
+        if pass.group_id == 1 then
+          local _, finish = v.shared.passport.period(v.p, v.now)
+          add(pass.id, "深渊凭证", "Passport", pass.fashion_pic, "6:"..product.id, finish)
+          break
+        end
       end
     end
   end

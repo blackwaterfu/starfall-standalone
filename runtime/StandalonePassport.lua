@@ -10,6 +10,16 @@ local cycles = {
   {field="weeklyTask", ids="week_task", kind="week"},
   {field="totalTask", ids="period_task"},
 }
+-- These two group 2 passports are bound to the Jp1 activity stage (show_id=101).
+-- They live in their own state slot so old saves and the regular phase
+-- snapshot keep their exact schema.
+local jpPassIds = {70041810, 70041813}
+-- Slot validation runs before TableData is available. Each pass has five
+-- distinct daily task IDs and tracks rewards for levels 1 through 10.
+local jpFirstTask = {["70041810"]=70458101, ["70041813"]=70458106}
+local function isJpPhase(id)
+  return math.type(id) == "integer" and jpFirstTask[tostring(id)] ~= nil
+end
 
 function Passport.install(_, shared)
   clock = shared.clock
@@ -67,8 +77,33 @@ local function validState(state, codec)
   return true
 end
 
+local function validJp(jp, codec)
+  if jp == nil then return true end
+  local function object(t)
+    return type(t) == "table" and t ~= codec.null and not codec.isArray(t)
+  end
+  if not object(jp) or not integer(jp.schema, 1, 1) or not object(jp.passes) then return false end
+  for key, pass in pairs(jp.passes) do
+    local first = jpFirstTask[key]
+    if not first or not object(pass) or not integer(pass.level, 0, 10)
+        or not integer(pass.exp, 0, 499) or (pass.level == 10 and pass.exp ~= 0)
+        or not integer(pass.tier, 0, 1) or not integer(pass.day, 0)
+        or not object(pass.tasks) then return false end
+    local mask = (1 << (pass.level + 1)) - 2
+    if not integer(pass.free, 0, mask) or not integer(pass.paid, 0, pass.tier == 1 and mask or 0)
+        or (pass.free | pass.paid) & 1 ~= 0 then return false end
+    for taskKey, task in pairs(pass.tasks) do
+      local id = tonumber(taskKey)
+      if not integer(id, first, first+4) or tostring(id) ~= taskKey or not object(task)
+          or not integer(task.stamp, pass.day, pass.day) or not integer(task.value, 0, 0x7fffffff)
+          or type(task.claimed) ~= "boolean" then return false end
+    end
+  end
+  return true
+end
+
 function Passport.valid(profile, codec)
-  if not validEvents(profile, codec) then return false end
+  if not validEvents(profile, codec) or not validJp(profile.passportJp, codec) then return false end
   local state = profile.passport
   if state ~= nil and not validState(state, codec) then return false end
   local archive = profile.passportArchive
@@ -149,8 +184,24 @@ function Passport.period(profile, now)
   return start, finish, index
 end
 
+-- The JP passes use the activity's exact window, independently of regular
+-- phase selection. The stored high-water mark prevents reopening expired sales.
+local function jpWindow(profile, now)
+  local stage = profile.activityStage
+  now = effective(profile, now)
+  if stage and now >= stage.startStamp and now < stage.endStamp then return stage end
+end
+
+function Passport.periodFor(profile, now, id)
+  if not isJpPhase(id) then return Passport.period(profile, now) end
+  local stage = jpWindow(profile, now)
+  if stage then return stage.startStamp, stage.endStamp end
+end
+
 function Passport.isActive(id, profile, now)
-  return unlocked(profile) and phase(profile, now).id == id
+  if not unlocked(profile) then return false end
+  if isJpPhase(id) then return jpWindow(profile, now) ~= nil end
+  return phase(profile, now).id == id
 end
 
 -- A read never initializes or rolls over the stored snapshot. The next
@@ -180,8 +231,26 @@ local function eventPass(profile, now, write, shared, requested)
   return state, config, finish, item.id
 end
 
+-- JP passes share the group-2 reward and task tables with CN events, but
+-- have separate purchase flags, no weekly cap and a single daily task cycle.
+local function jpPass(profile, now, write, id)
+  local stage = jpWindow(profile, now)
+  if not stage then return end
+  local config = TableData.GetConfig(id, "BaseBattlePassport")
+  if not config or config.group_id ~= 2 then return end
+  local jp = profile.passportJp or {schema=1, passes={}}
+  local key, day = tostring(id), clock:start("day", now)
+  local pass = jp.passes[key] or {level=0, exp=0, free=0, paid=0, tier=0, day=day, tasks={}}
+  if write then
+    if pass.day ~= day then pass.day, pass.tasks = day, {} end
+    jp.passes[key], profile.passportJp = pass, jp
+  end
+  return pass, config, stage.endStamp
+end
+
 local function current(profile, now, write, shared, requested)
   now = effective(profile, now)
+  if isJpPhase(requested) then return jpPass(profile, now, write, requested) end
   if integer(requested, 70041010, 70041400) then
     local state, config, finish = eventPass(profile, now, write, shared, requested)
     if state then return state, config, finish end
@@ -307,7 +376,7 @@ end
 
 local function tasks(state, config, now, visit)
   for _, group in ipairs(cycles) do
-    local stamp = group.kind and math.max(state.start, clock:start(group.kind, now)) or state.start
+    local stamp = group.kind and math.max(state.start or 0, clock:start(group.kind, now)) or state.start
     for _, id in ipairs(config[group.ids] or {}) do
       local row = TableData.GetConfig(id, "BaseTask")
       local key = tostring(id)
@@ -327,6 +396,43 @@ local function advance(state, row, task, key, amount)
   if task.claimed or task.value >= target then return end
   task.value = task.value + math.min(target - task.value, amount)
   state.tasks[key] = task
+end
+
+local function eachJpPass(draft, now, visit)
+  if not draft.activityStage then return end
+  now = effective(draft, now)
+  for _, id in ipairs(jpPassIds) do
+    local state, config = jpPass(draft, now, true, id)
+    if state then visit(state, config, now) end
+  end
+end
+
+function Passport.settle(profile, shared, now)
+  eachJpPass(profile, now, function(state, config, at)
+    tasks(state, config, at, function(_, task, key) state.tasks[key] = task end)
+  end)
+end
+
+function Passport.progressJp(draft, now, condition, activityId, target, amount)
+  if not unlocked(draft) or not amount or amount <= 0 then return true end
+  eachJpPass(draft, now, function(state, config, at)
+    tasks(state, config, at, function(row, task, key)
+      local p = row.task_parameter
+      if row.task_condition == condition and p[2] == activityId
+          and (p[3] == nil or p[3] == 0 or p[3] == target) then
+        advance(state, row, task, key, amount)
+      end
+    end)
+  end)
+  return true
+end
+
+function Passport.activityScene(draft, now, activityId, scene, amount)
+  return Passport.progressJp(draft, now, 264, activityId, scene, amount)
+end
+
+function Passport.miniGame(draft, now, activityId, gameId, amount)
+  return Passport.progressJp(draft, now, 267, activityId, gameId, amount)
 end
 
 -- Record only the results of a successful pool draw. Tickets, opal payments,
@@ -364,6 +470,7 @@ function Passport.track(draft, now, spent, granted, shared)
   if relevant(spent, 21000004) then
     local state, config = eventPass(draft, now, true, shared)
     if state then progress(state, config) end
+    eachJpPass(draft, now, progress)
   end
   return true
 end
@@ -399,6 +506,7 @@ end
 local function info(profile, now, codec, shared, id)
   now = effective(profile, now)
   local state, config, finish = current(profile, now, false, shared, id)
+  if not state then return end
   local result = {passPortId=config.id, endStamp=finish, isUnLock=state.tier > 0,
     lv=state.level, exp=state.exp, expLimit=state.week == clock:start("week", now) and state.weekExp or 0,
     openList=codec.array(), rewards=codec.array(),
@@ -446,8 +554,10 @@ end
 -- Only the black tier and its upgrade include 21000007, worth ten levels.
 function Passport.activate(draft, product, now)
   if not unlocked(draft) then return nil, "PASSPORT_LOCKED" end
-  local state, config = current(draft, now, true)
-  if product.passport_id ~= config.id then return nil, "PASSPORT_EXPIRED" end
+  local id = product.passport_id
+  local state, config = current(draft, now, true, nil, id)
+  if not config or id ~= config.id then return nil, "PASSPORT_EXPIRED" end
+  if isJpPhase(id) and product.type ~= 4 then return nil, "PASSPORT_LOCKED" end
   local kind = product.type
   if kind == 4 and state.tier == 0 then
     state.tier = 1
@@ -501,11 +611,17 @@ function Passport.bind(replies, profile, write, codec, shared)
   -- after every commit keeps it on the same table the handlers use.
   Passport.profile = profile
   replies.GetBattlePassInfoReq = function(_, context)
-    if not unlocked(profile) then return {info=codec.array()} end
     local now = effective(profile, context and context.now or clock:now())
-    local result = {info(profile, now, codec)}
-    local _, event = eventPass(profile, now, false, shared)
-    if event then result[2] = info(profile, now, codec, shared, event.id) end
+    local result = codec.array()
+    if unlocked(profile) then
+      result[1] = info(profile, now, codec)
+      local _, event = eventPass(profile, now, false, shared)
+      if event then result[2] = info(profile, now, codec, shared, event.id) end
+    end
+    for _, id in ipairs(jpPassIds) do
+      local jp = info(profile, now, codec, shared, id)
+      if jp then result[#result+1] = jp end
+    end
     return {info=result}
   end
 
@@ -519,28 +635,34 @@ function Passport.bind(replies, profile, write, codec, shared)
     if not unlocked(draft) then return nil, "PASSPORT_LOCKED" end
     now = effective(draft, now)
     local state, config = current(draft, now, true, shared, request.phaseId)
-    if request.phaseId ~= config.id then return nil, "PASSPORT_EXPIRED" end
+    if not config or request.phaseId ~= config.id then return nil, "PASSPORT_EXPIRED" end
+    local jp = isJpPhase(config.id)
     local limit = config.exp_max < 0 and math.maxinteger or config.exp_max
-    if state.level >= config.level_max or state.weekExp >= limit then return nil, "PASSPORT_LIMIT" end
-    local gained = 0
+    local used = state.weekExp or 0
+    if not jp and (state.level >= config.level_max or used >= limit) then return nil, "PASSPORT_LIMIT" end
+    local gained, claimed = 0, false
+    local wanted = request.taskUid
+    if jp and wanted == nil then wanted = 0 end
+    if not integer(wanted, 0) then return nil, "PASSPORT_EMPTY" end
     tasks(state, config, now, function(row, task, key, uid)
-      if (request.taskUid == 0 or request.taskUid == uid)
-          and not task.claimed and task.value >= row.task_parameter[1] then
-        local amount = addExp(state, config, math.min(row.passport_exp, limit - state.weekExp))
-        if amount > 0 then
-          gained, state.weekExp = gained + amount, state.weekExp + amount
-          task.claimed, state.tasks[key] = true, task
+      if (wanted == 0 or wanted == uid) and not task.claimed and task.value >= row.task_parameter[1] then
+        local amount = addExp(state, config, math.min(row.passport_exp, limit - used))
+        -- JP tasks can still be marked claimed at max level.
+        if amount > 0 or jp then
+          gained, used = gained + amount, used + amount
+          claimed, task.claimed, state.tasks[key] = true, true, task
         end
       end
     end)
-    if gained == 0 then return nil, "PASSPORT_EMPTY" end
+    if not claimed then return nil, "PASSPORT_EMPTY" end
+    if not jp then state.weekExp = used end
     return {exp=gained, info=info(draft, now, codec, shared, config.id)}
   end)
 
   write("BattlePassBuyLevelReq", function(draft, request, _, allocate, now)
     if not unlocked(draft) then return nil, "PASSPORT_LOCKED" end
     local state, config = current(draft, now, true, shared, request.phaseId)
-    if request.phaseId ~= config.id then return nil, "PASSPORT_EXPIRED" end
+    if not config or request.phaseId ~= config.id then return nil, "PASSPORT_EXPIRED" end
     if not integer(request.buyLevel, 1, config.level_max - state.level) then return nil, "PASSPORT_LIMIT" end
     local costs, rows, target = {}, levels(config), state.level + request.buyLevel
     -- The original preview prices destination rows, including level 50.
@@ -557,7 +679,7 @@ function Passport.bind(replies, profile, write, codec, shared)
   write("BattlePassGetRewardReq", function(draft, request, _, allocate, now)
     if not unlocked(draft) then return nil, "PASSPORT_LOCKED" end
     local state, config = current(draft, now, true, shared, request.phaseId)
-    if request.phaseId ~= config.id then return nil, "PASSPORT_EXPIRED" end
+    if not config or request.phaseId ~= config.id then return nil, "PASSPORT_EXPIRED" end
     local all = request.rewardAll == true
     if not all and not integer(request.rewardLv, 0, state.level) then return nil, "PASSPORT_EMPTY" end
     local grants, allowed = {}, false

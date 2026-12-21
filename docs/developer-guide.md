@@ -13,8 +13,8 @@
 | 项目 | 固定输入及构建核对值 |
 | --- | --- |
 | 主底包清单 | `base/official-build23/manifest.json`，`apk-directory-v1`，8,777,034 字节，SHA-256 `34ead8158c3558d6576207f0236ffbfa54ed26af7efba32acc9beb3636ee3f93` |
-| 资源清单 | `resources/game/inventory.json`，schema 3，20,815 个输入 / 4,141,645,155 字节，SHA-256 `8d54314f153d7ab2a4164b4db3cb1c73a2183727db5c480ec8de7618d066e689` |
-| 资源版本 | `134405862109014364` / `A162.D415.O170.V6` |
+| 资源清单 | `resources/game/inventory.json`，schema 3，20,918 个输入 / 4,183,843,149 字节，SHA-256 `47bd9644b22a694f1f594dfe1a49d259252a9907c22c943c9a84b0402a081fc9` |
+| 资源版本 | 快照 `134405862109014364`，目录 `134406862109014366` / `A162.D416.O170.V6` |
 | 官方底包 | 1,703,386,193 字节；SHA-256 `ab9a6977a701aa6e7c4bef8777d47f0dde18910cfff21d8bc88c73908cdeb7ad` |
 | 未签名单机 APK | 4,194,644,518 字节；SHA-256 `3adafd68fd9377baff4e19ca9249b0f59f07e0170678fc3ca4953964ebb6079a` |
 | 应用身份 | `dev.fallstar.standalone`，桌面名称「星落单机版」 |
@@ -130,7 +130,7 @@ Get-FileHash -Algorithm SHA256 '.local/inputs/mumu-official-2.0.0-build23.apk'
 | --- | --- |
 | 官方 APK 的程序与重建信息 | `base/official-build23/`，含 `apk/` 中的非 `assets/` 文件、`manifest.json`、`metadata/` |
 | 官方 APK 的原包资源与完整 bundle | `resources/game/base/official-build23/apk/assets/`、`resources/game/base/official-build23/bundles/` |
-| 原 AB／目录输入 | `resources/game/frozen/`，7,528 个散文件，保持原字节 |
+| 原 AB／目录输入 | `resources/game/frozen/`，7,632 个文件（含 staging-manifest.json），保持原字节 |
 | 校验还原的官方底包 | `.local/inputs/mumu-official-2.0.0-build23.apk` |
 | 生成的 Lua／配置参考 | `.local/reference/` |
 
@@ -174,7 +174,7 @@ Get-FileHash -Algorithm SHA256 '.local/packed-build/starfall-packed-unsigned.apk
 | 输出 | 含义 |
 | --- | --- |
 | `.local/packed-build/standalone.lua` | 由当前运行层和 seed 组合出的源码 |
-| `.local/packed-build/playerassets.assets` | 原资源前缀及 7,523 个追加 bundle 的资源卷 |
+| `.local/packed-build/playerassets.assets` | 原资源前缀及 7,626 个追加 bundle 的资源卷 |
 | `.local/packed-build/starfall-packed-unsigned.apk` | 未签名单机 APK，不能直接作为最终安装包 |
 | `.local/packed-build/inventory.json` | 实际输入、资源卷、运行层及 APK 的大小与散列记录 |
 

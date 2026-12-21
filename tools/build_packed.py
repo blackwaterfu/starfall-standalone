@@ -27,7 +27,7 @@ RUNTIME_OFFSET = 128
 UNITYFS_OFFSET = 32
 UNITYFS = b"UnityFS\x00"
 STUB_SIZE = 193
-FROZEN_VERSIONS_MD5 = "7f339db6e8889d6f27d2eaaebeb78596"
+FROZEN_VERSIONS_MD5 = "323f7dabced5a7203a07a53b59d35d74"
 HASH = re.compile(r"[0-9a-f]{32}\Z")
 CATEGORIES = {"Arts", "Data", "Other", "Video"}
 REMOVE_PERMISSIONS = {"android.permission.INTERNET", "android.permission.READ_PHONE_STATE"}
@@ -341,7 +341,8 @@ def prepare(source_path: Path, stage_root: Path, output_dir: Path, runtime: byte
         required = {key: size for key, size in catalog_sizes.items() if key not in original_keys}
         staged = {name: row for name, row in rows.items() if name.startswith("Bundles/") and name.endswith(".bundle")}
         expected_stage = {f"Bundles/{key}.bundle": (size, key) for key, size in required.items()}
-        if len(catalog_sizes) != 13058 or len(required) != 7523 or staged != expected_stage:
+        if (len(catalog_sizes) != project_inputs.FROZEN_CATALOG_KEYS
+                or len(required) != project_inputs.FROZEN_BUNDLES or staged != expected_stage):
             raise ValueError("staged bundles do not exactly cover the frozen catalog outside original PlayerAssets")
         videos = {row["key"] for row in config_value["data"] if row["offset"] == 0}
         if len(videos) != 4:

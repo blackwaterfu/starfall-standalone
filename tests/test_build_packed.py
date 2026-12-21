@@ -14,6 +14,37 @@ from tools import build_packed as packed
 ORIGINAL = packed.build.PRODUCTION_INPUTS.stage_root / packed.build.STUB_RESOURCE
 
 
+def test_merged_catalog_covers_original_and_jp_bundles():
+    inputs = packed.project_inputs
+    root = inputs.resource_root()
+    if not (root / "inventory.json").is_file():
+        pytest.skip("the pinned game resource submodule is not available")
+    stage = root / inputs.FROZEN_STAGE
+    rows = packed.build.stage_rows((stage / inputs.STAGE_MANIFEST).read_bytes())
+    versions = packed.stage_file(stage, rows, "Bundles/versions.json")
+    assert packed.md5_bytes(versions) == packed.FROZEN_VERSIONS_MD5
+    contract = json.loads((inputs.ROOT / "config/runtime-contract.json").read_text(encoding="utf-8"))
+    version = json.loads(versions)
+    assert str(version["timestamp"]) == contract["catalogTimestamp"]
+    assert ".".join(f"{row['name'][0]}{row['ver']}" for row in version["data"]) == contract["versionDisplay"]
+    catalogs = {name: packed.stage_file(stage, rows, f"Bundles/{name}") for name in packed.catalog_files(versions)}
+    sizes = packed.read_catalog_sizes(catalogs)
+    assert len(sizes) == inputs.FROZEN_CATALOG_KEYS
+    original = root / "base/official-build23/apk" / packed.apk.PLAYERASSETS
+    keys = {row["key"] for row in json.loads(original.read_bytes())["data"]}
+    required = {key: size for key, size in sizes.items() if key not in keys}
+    assert len(required) == inputs.FROZEN_BUNDLES
+    assert {f"Bundles/{key}.bundle": (size, key) for key, size in required.items()} == {
+        name: row for name, row in rows.items() if name.startswith("Bundles/") and name.endswith(".bundle")
+    }
+    merge = json.loads((inputs.ROOT / "config/jp-merge.json").read_text(encoding="utf-8"))
+    for item in merge["extraBundles"]:
+        assert required[item["hash"]] == item["size"]
+        assert item["hash"] == item["md5"]
+    for item in merge["extraCategoryManifests"]:
+        assert rows[item["path"]] == (item["size"], item["md5"])
+
+
 def test_packed_manifest_removes_only_the_two_offline_permissions(tmp_path):
     from test_package_apk import read_binary_elements
 
